@@ -5,6 +5,8 @@ on:
   schedule:
     - cron: "41 19 * * *"
   workflow_dispatch:
+  push:
+    branches: [riot-catalog]
 concurrency: catalog
 permissions: {}
 jobs:
