@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Uploads an output dir to the R2 bucket: every subdir (days/, catalog/) first, then the top-level files that name them
-# (days.json, catalog.json), so an index never names a missing file. Needs R2_ACCOUNT_ID, R2_BUCKET, R2_ACCESS_KEY_ID and
+# Uploads an output dir to the R2 bucket: every subdir (days/) first, then the top-level files (days.json,
+# catalog.json), so days.json never names a missing day. Needs R2_ACCOUNT_ID, R2_BUCKET, R2_ACCESS_KEY_ID and
 # R2_SECRET_ACCESS_KEY; DRY_RUN=1 prints the uploads instead. A subdir's files never change once written, so they
 # cache for a year; the top-level files for five minutes.
 set -euo pipefail
