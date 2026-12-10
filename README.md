@@ -9,7 +9,7 @@ A scheduled GitHub Action runs `price-log.py` once a day after TCGCSV refreshes.
 | `days.json` | the sorted list of logged days |
 | `days/<day>.json` | `{"<productId>": {"<subTypeName>": {"market", "low", "mid"}}}` |
 | `catalog.json` | the current card catalog's path and per-set card counts |
-| `catalog/<hash>.json` | the card catalog: sets, and each card's id, set, number, name, rarity, type and domains |
+| `catalog/<hash>.json` | the card catalog: sets, and each card's id, set, number, name, rarity, type, domains, supertypes and tags |
 
 A second Action, `catalog.py`, publishes the card catalog from Riot's API once a day.
 

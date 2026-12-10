@@ -59,7 +59,8 @@ def normalize(content):
             out["cards"].append({
                 "id": c["id"], "set": c["setId"], "number": int(c["collectorNumber"]),
                 "name": c["name"].strip(), "subtitle": c["subtitle"].strip(), "rarity": c["rarityId"] or None,
-                "type": (c["cardTypeIds"] or [None])[0], "domains": c["domainIds"],
+                "type": (c["cardTypeIds"] or [None])[0], "domains": c["domainIds"], "supertypes": c["superTypeIds"],
+                "tags": c["tagIds"],
             })
     if len({c["id"] for c in out["cards"]}) != len(out["cards"]):
         raise ValueError("duplicate card ids")

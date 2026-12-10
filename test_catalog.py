@@ -45,7 +45,8 @@ class NormalizeTests(unittest.TestCase):
         out = catalog.normalize(content(AAA=2, BBB=1))
         self.assertEqual(out["sets"], [{"id": "AAA", "name": "Aaa"}, {"id": "BBB", "name": "Bbb"}])
         self.assertEqual(out["cards"][0], {"id": "AAA-001/001", "set": "AAA", "number": 1, "name": "Card 1",
-                                           "subtitle": "", "rarity": "common", "type": "unit", "domains": ["fury"]})
+                                           "subtitle": "", "rarity": "common", "type": "unit", "domains": ["fury"],
+                                           "supertypes": [], "tags": []})
         self.assertEqual(catalog.counts(out), {"AAA": 2, "BBB": 1})
 
     def test_rejects_partial_or_empty(self):
