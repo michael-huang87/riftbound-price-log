@@ -20,6 +20,32 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 -m unittest test_catalog
+      - run: |
+          python3 - <<'EOF'
+          import json, os, catalog
+          def shape(v, d=0):
+              pad = "  " * d
+              if isinstance(v, dict):
+                  for k, x in v.items():
+                      print(f"{pad}{k}: {type(x).__name__}{f' [{len(x)}]' if isinstance(x, (list, dict)) else ''}")
+                      if d < 4: shape(x, d + 1)
+              elif isinstance(v, list) and v:
+                  shape(v[0], d)
+          body = json.loads(catalog.fetch(os.environ["RIOT_API_KEY"]))
+          shape(body)
+          def vals(v, key):
+              if isinstance(v, dict):
+                  for k, x in v.items():
+                      if k == key and isinstance(x, str): yield x
+                      else: yield from vals(x, key)
+              elif isinstance(v, list):
+                  for x in v: yield from vals(x, key)
+          from collections import Counter
+          for key in ["rarity", "type", "set", "faction", "domain"]:
+              print(key, Counter(vals(body, key)).most_common(25))
+          EOF
+        env:
+          RIOT_API_KEY: ${{ secrets.RIOT_API_KEY }}
       - run: python3 catalog.py build out
         env:
           RIOT_API_KEY: ${{ secrets.RIOT_API_KEY }}
