@@ -11,7 +11,7 @@
 """
 import hashlib, json, os, re, shutil, sys, time, urllib.error, urllib.request
 
-URL = "https://americas.api.riotgames.com/riftbound/content/v1/contents?locale=en_US"
+URL = "https://americas.api.riotgames.com/riftbound/content/v1/contents?locale=en"
 USER_AGENT = "riftbound-price-log/1.0 (+https://github.com/michael-huang87/riftbound-price-log)"
 TRIES = 5
 DROP = 0.9  # a set publishing fewer than this share of the cards it had fails the run

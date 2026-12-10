@@ -20,19 +20,6 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 -m unittest test_catalog
-      - run: |
-          python3 - <<'EOF'
-          import os, urllib.request, urllib.error
-          for host in ["americas", "europe", "asia"]:
-              for q in ["", "?locale=en", "?locale=en_US"]:
-                  url = f"https://{host}.api.riotgames.com/riftbound/content/v1/contents{q}"
-                  r = urllib.request.Request(url, headers={"X-Riot-Token": os.environ["RIOT_API_KEY"], "User-Agent": "riftbound-price-log/1.0"})
-                  try:
-                      with urllib.request.urlopen(r, timeout=60) as resp: print(url, resp.status, len(resp.read()))
-                  except urllib.error.HTTPError as e: print(url, e.code, e.read()[:80])
-          EOF
-        env:
-          RIOT_API_KEY: ${{ secrets.RIOT_API_KEY }}
       - run: python3 catalog.py build out
         env:
           RIOT_API_KEY: ${{ secrets.RIOT_API_KEY }}
