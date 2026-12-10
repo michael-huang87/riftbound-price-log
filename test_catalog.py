@@ -103,32 +103,38 @@ class PublishTests(unittest.TestCase):
         with open(os.path.join(self.dir, "catalog.json"), "w") as f:
             json.dump(catalog.normalize(content(**sets)), f)
 
-    def publish(self, live):
+    def publish(self, live, day="2026-12-10"):
         with mock.patch.object(catalog, "published", return_value=live), contextlib.redirect_stdout(io.StringIO()):
-            catalog.publish(self.dir, "https://example.invalid")
+            catalog.publish(self.dir, "https://example.invalid", day)
 
-    def test_writes_versioned_file_and_pointer(self):
+    def live(self, day="2026-12-01", **sets):
+        return {**catalog.normalize(content(**sets)), "published": day}
+
+    def test_stamps_a_changed_card_list(self):
+        self.write(AAA=10, BBB=1)
+        self.publish(self.live(AAA=10))
+        published = load(os.path.join(self.dir, "catalog.json"))
+        self.assertEqual(published["published"], "2026-12-10")
+        self.assertEqual(catalog.counts(published), {"AAA": 10, "BBB": 1})
+        self.assertEqual(os.listdir(self.dir), ["catalog.json"])
+
+    def test_first_publish(self):
         self.write(AAA=10)
         self.publish(None)
-        pointer = load(os.path.join(self.dir, "catalog.json"))
-        self.assertEqual(pointer["counts"], {"AAA": 10})
-        self.assertEqual(len(load(os.path.join(self.dir, pointer["path"]))["cards"]), 10)
+        self.assertEqual(load(os.path.join(self.dir, "catalog.json"))["published"], "2026-12-10")
 
     def test_refuses_a_sharp_drop(self):
         self.write(AAA=10, BBB=5)
         with self.assertRaises(SystemExit):
-            self.publish({"path": "catalog/0.json", "counts": {"AAA": 10, "BBB": 5, "CCC": 3}})
+            self.publish(self.live(AAA=10, BBB=5, CCC=3))
         with self.assertRaises(SystemExit):
-            self.publish({"path": "catalog/0.json", "counts": {"AAA": 12, "BBB": 5}})
-        self.assertFalse(os.path.exists(os.path.join(self.dir, "catalog")))
+            self.publish(self.live(AAA=12, BBB=5))
+        self.assertNotIn("published", load(os.path.join(self.dir, "catalog.json")))
 
-    def test_skips_what_is_published(self):
+    def test_skips_an_unchanged_card_list_even_when_riot_bumps_its_version(self):
         self.write(AAA=10)
-        self.publish(None)
-        pointer = load(os.path.join(self.dir, "catalog.json"))
-        os.rename(os.path.join(self.dir, pointer["path"]), os.path.join(self.dir, "catalog.json"))
-        os.rmdir(os.path.join(self.dir, "catalog"))
-        self.publish(pointer)
+        live = {**self.live(AAA=10), "version": "0", "updated": "2026-11-01T00:00:00Z"}
+        self.publish(live)
         self.assertEqual(os.listdir(self.dir), [])
 
 

@@ -5,11 +5,11 @@
       Fetches the catalog with the key in RIOT_API_KEY and writes it to <dir>/catalog.json, keeping only the fields
       the app reads. Exits non-zero, writing nothing, on an incomplete or empty response.
   catalog.py publish <dir> <url>
-      Checks <dir>/catalog.json against the catalog published at <url>, then lays it out for upload.sh as
-      catalog/<hash>.json and the pointer catalog.json naming it. Writes nothing when <url> already has it, and exits
-      non-zero when a set lost cards.
+      Compares the sets and cards in <dir>/catalog.json with the catalog published at <url>. Unchanged, it removes
+      the file so upload.sh uploads nothing; changed, it stamps the UTC day as "published", the day the card list last
+      changed. Exits non-zero when a set lost cards.
 """
-import hashlib, json, os, re, shutil, sys, time, urllib.error, urllib.request
+import json, os, sys, time, urllib.error, urllib.request
 
 URL = "https://americas.api.riotgames.com/riftbound/content/v1/contents?locale=en"
 USER_AGENT = "riftbound-price-log/1.0 (+https://github.com/michael-huang87/riftbound-price-log)"
@@ -94,7 +94,7 @@ def build(out):
 
 
 def published(url):
-    """The pointer at <url>, or None for a bucket with no catalog yet. The query string skips a cached copy."""
+    """The catalog at <url>, or None for a bucket with no catalog yet. The query string skips a cached copy."""
     request = urllib.request.Request(f"{url.rstrip('/')}/catalog.json?{int(time.time())}", headers={"User-Agent": USER_AGENT})
     try:
         with urllib.request.urlopen(request, timeout=60) as r:
@@ -105,25 +105,26 @@ def published(url):
         raise
 
 
-def publish(out, url):
-    with open(os.path.join(out, "catalog.json"), "rb") as f:
-        body = f.read()
-    catalog = json.loads(body)
+def card_list(catalog):
+    """What publishing compares: Riot bumps its version and timestamp without changing any card."""
+    return catalog["sets"], catalog["cards"]
+
+
+def publish(out, url, day=None):
+    path = os.path.join(out, "catalog.json")
+    with open(path) as f:
+        catalog = json.load(f)
     live = published(url)
-    name = f"catalog/{hashlib.sha256(body).hexdigest()[:16]}.json"
-    if live and live["path"] == name:
-        print(f"{name} published, skipping")
-        os.remove(os.path.join(out, "catalog.json"))
+    if live and card_list(live) == card_list(catalog):
+        print(f"card list unchanged since {live.get('published')}, skipping")
+        os.remove(path)
         return
-    new = counts(catalog)
-    if live and (lost := dropped(live["counts"], new)):
+    if live and (lost := dropped(counts(live), counts(catalog))):
         sys.exit(f"not publishing, sets lost cards (was, now): {lost}")
-    assert re.fullmatch(r"catalog/[0-9a-f]{16}\.json", name)
-    os.makedirs(os.path.join(out, "catalog"), exist_ok=True)
-    shutil.move(os.path.join(out, "catalog.json"), os.path.join(out, name))
-    with open(os.path.join(out, "catalog.json"), "w") as f:
-        json.dump({"path": name, "version": catalog["version"], "counts": new}, f, sort_keys=True)
-    print(f"wrote {out}/{name} and its pointer")
+    catalog["published"] = day or time.strftime("%Y-%m-%d", time.gmtime())
+    with open(path, "w") as f:
+        json.dump(catalog, f, sort_keys=True, separators=(",", ":"))
+    print(f"card list changed, publishing it as of {catalog['published']}")
 
 
 if __name__ == "__main__":
