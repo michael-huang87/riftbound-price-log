@@ -8,6 +8,9 @@ A scheduled GitHub Action runs `price-log.py` once a day after TCGCSV refreshes.
 |---|---|
 | `days.json` | the sorted list of logged days |
 | `days/<day>.json` | `{"<productId>": {"<subTypeName>": {"market", "low", "mid"}}}` |
+| `catalog.json` | the card catalog: sets, and each card's id, set, number, name, rarity, type, domains, supertypes and tags, with `published`, the day it last changed |
+
+A second Action, `catalog.py`, checks Riot's API once a day and publishes the card catalog only when it changes.
 
 This repo holds only the code. The price data lives at <https://prices.rifttally.com>.
 
