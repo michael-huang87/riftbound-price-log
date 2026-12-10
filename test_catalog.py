@@ -63,6 +63,18 @@ class NormalizeTests(unittest.TestCase):
             catalog.normalize(dupes)
 
 
+class GalleryTests(unittest.TestCase):
+    def test_reads_each_cards_image_on_riots_cdn(self):
+        data = {"props": {"pageProps": {"page": {"blades": [{"cards": {"items": [
+            {"id": "rad-167-167", "collectorNumber": 167, "set": {}, "cardImage": {"url": "https://cmsassets.rgpub.io/a.png?x=1"}},
+            {"id": "ogn-001-298", "collectorNumber": 1, "set": {}, "cardImage": {"url": "https://elsewhere.example/b.png"}},
+            {"id": "ogn-002-298", "collectorNumber": 2, "set": {}},
+        ]}}]}}}}
+        html = f'<html><script id="__NEXT_DATA__" type="application/json">{json.dumps(data)}</script></html>'
+        self.assertEqual(catalog.gallery_images(html), {"rad-167-167": "https://cmsassets.rgpub.io/a.png?x=1"})
+        self.assertEqual(catalog.gallery_images("<html></html>"), {})
+
+
 class FetchTests(unittest.TestCase):
     def run_fetch(self, responses):
         calls, sleeps = [], []
@@ -87,6 +99,12 @@ class FetchTests(unittest.TestCase):
         self.assertEqual(calls[0].get_header("X-riot-token"), KEY)
         self.assertNotIn(KEY, log)
         self.assertIn("X-App-Rate-Limit-Count", log)
+
+    def test_sends_no_key_when_given_none(self):
+        seen = []
+        with contextlib.redirect_stdout(io.StringIO()):
+            catalog.fetch(None, "https://example.invalid", opener=lambda r, timeout: seen.append(r) or Response(b""))
+        self.assertIsNone(seen[0].get_header("X-riot-token"))
 
     def test_fails_on_4xx_and_after_retries(self):
         with self.assertRaises(SystemExit):
