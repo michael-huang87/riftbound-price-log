@@ -2,16 +2,20 @@
 """The Riftbound card catalog from Riot's content API, published as static JSON next to the price log.
 
   catalog.py build <dir>
-      Fetches the catalog with the key in RIOT_API_KEY and writes it to <dir>/catalog.json, keeping only the fields
-      the app reads. Exits non-zero, writing nothing, on an incomplete or empty response.
+      Fetches the catalog with the key in RIOT_API_KEY, and each card's image from Riot's card gallery, and writes them
+      to <dir>/catalog.json, keeping only the fields the app reads. Exits non-zero, writing nothing, on an incomplete or
+      empty response or a gallery with no images.
   catalog.py publish <dir> <url>
       Compares the sets and cards in <dir>/catalog.json with the catalog published at <url>. Unchanged, it removes
       the file so upload.sh uploads nothing; changed, it stamps the UTC day as "published", the day the card list last
       changed. Exits non-zero when a set lost cards.
 """
-import json, os, sys, time, urllib.error, urllib.request
+import json, os, re, sys, time, urllib.error, urllib.request
 
 URL = "https://americas.api.riotgames.com/riftbound/content/v1/contents?locale=en"
+# The content API's media paths name no host; the gallery links each card's image on Riot's CDN.
+GALLERY = "https://riftbound.leagueoflegends.com/en-us/card-gallery/"
+IMAGE_HOST = "https://cmsassets.rgpub.io/"
 USER_AGENT = "riftbound-price-log/1.0 (+https://github.com/michael-huang87/riftbound-price-log)"
 TRIES = 5
 DROP = 0.9  # a set publishing fewer than this share of the cards it had fails the run
@@ -22,8 +26,9 @@ def redact(text, key):
 
 
 def fetch(key, url=URL, opener=urllib.request.urlopen, sleep=time.sleep):
-    """The response body. Waits out a 429's Retry-After, backs off on 5xx and network errors, fails on anything else."""
-    request = urllib.request.Request(url, headers={"X-Riot-Token": key, "User-Agent": USER_AGENT})
+    """The response body, sending the key only when given one. Waits out a 429's Retry-After, backs off on 5xx and
+    network errors, fails on anything else."""
+    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, **({"X-Riot-Token": key} if key else {})})
     for attempt in range(TRIES):
         wait = 2 ** attempt
         try:
@@ -67,6 +72,30 @@ def normalize(content):
     return out
 
 
+def gallery_images(html):
+    """Each card's image URL on Riot's CDN, by the gallery's id: the printed code lowercased, "/" and "*" spelled out
+    ("RAD-167/167" is "rad-167-167", "OGN-310*/298" "ogn-310-star-298"), from the gallery page's data."""
+    match = re.search(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', html, re.S)
+    images = {}
+
+    def walk(o):
+        if isinstance(o, dict):
+            image = o.get("cardImage")
+            if "collectorNumber" in o and isinstance(image, dict) and isinstance(o.get("id"), str):
+                if str(image.get("url", "")).startswith(IMAGE_HOST):
+                    images[o["id"]] = image["url"]
+                return
+            for v in o.values():
+                walk(v)
+        elif isinstance(o, list):
+            for v in o:
+                walk(v)
+
+    if match:
+        walk(json.loads(match.group(1)))
+    return images
+
+
 def counts(catalog):
     by_set = {}
     for c in catalog["cards"]:
@@ -85,10 +114,16 @@ def build(out):
         catalog = normalize(json.loads(fetch(key)))
     except (ValueError, KeyError, TypeError) as e:
         sys.exit(f"incomplete catalog, not writing it: {e!r}")
+    images = gallery_images(fetch(None, GALLERY).decode())
+    if not images:
+        sys.exit("no card images in the gallery, not writing the catalog")
+    for c in catalog["cards"]:
+        c["image"] = images.get(c["id"].lower().replace("*", "-star").replace("/", "-"))
     os.makedirs(out, exist_ok=True)
     with open(os.path.join(out, "catalog.json"), "w") as f:
         json.dump(catalog, f, sort_keys=True, separators=(",", ":"))
-    print(f"version {catalog['version']}: {len(catalog['cards'])} cards in {len(catalog['sets'])} sets")
+    print(f"version {catalog['version']}: {len(catalog['cards'])} cards in {len(catalog['sets'])} sets, "
+          f"{sum(c['image'] is not None for c in catalog['cards'])} with an image")
     for s, n in counts(catalog).items():
         print(f"  {s}: {n}")
 
