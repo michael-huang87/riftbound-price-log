@@ -45,21 +45,21 @@ def fetch(key, url=URL, opener=urllib.request.urlopen, sleep=time.sleep):
 
 
 def normalize(content):
-    """Sets and cards as the app reads them. Raises ValueError on a response missing sets, cards or their keys."""
-    sets = content.get("sets") or []
-    if not sets:
+    """Sets and cards as the app reads them. Raises ValueError on a response missing sets, cards or their keys, or with
+    fewer cards in a set than the set's size."""
+    data = content["data"]
+    if not data.get("sets"):
         raise ValueError("no sets")
-    out = {"version": str(content["version"]), "updated": content["lastUpdated"], "sets": [], "cards": []}
-    for s in sets:
-        if not s.get("cards"):
-            raise ValueError(f"set {s.get('id')} has no cards")
-        out["sets"].append({"id": s["id"], "name": s["name"]})
+    out = {"version": str(data["version"]), "updated": data["lastUpdated"], "sets": [], "cards": []}
+    for s in data["sets"]:
+        if len(s.get("cards") or []) < max(int(s["size"]), 1):
+            raise ValueError(f"set {s['id']} has {len(s.get('cards') or [])} cards, fewer than its size {s['size']}")
+        out["sets"].append({"id": s["id"], "name": s["longName"]})
         for c in s["cards"]:
-            art = c.get("art") or {}
             out["cards"].append({
-                "id": c["id"], "set": c.get("set") or s["id"], "number": int(c["collectorNumber"]), "name": c["name"],
-                "rarity": c.get("rarity"), "type": c.get("type"), "domain": c.get("faction"),
-                "image": art.get("fullURL") or None, "thumb": art.get("thumbnailURL") or None,
+                "id": c["id"], "set": c["setId"], "number": int(c["collectorNumber"]),
+                "name": c["name"].strip(), "subtitle": c["subtitle"].strip(), "rarity": c["rarityId"] or None,
+                "type": (c["cardTypeIds"] or [None])[0], "domains": c["domainIds"],
             })
     if len({c["id"] for c in out["cards"]}) != len(out["cards"]):
         raise ValueError("duplicate card ids")

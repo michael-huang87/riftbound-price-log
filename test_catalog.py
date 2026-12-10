@@ -6,15 +6,18 @@ import catalog
 KEY = "test-key-not-real"
 
 
-def card(i, s="AAA", **extra):
-    return {"id": f"{s}-{i}", "collectorNumber": i, "set": s, "name": f"Card {i}", "description": "", "type": "Unit",
-            "rarity": "Common", "faction": "Fury", "stats": {}, "flavorText": "", "tags": [], "subtitle": "",
-            "art": {"thumbnailURL": f"https://img/{s}{i}-t.png", "fullURL": f"https://img/{s}{i}.png", "artist": "x"}, **extra}
+def card(i, s="AAA"):
+    return {"id": f"{s}-{i:03}/{i:03}", "publicCode": f"{s}-{i:03}/{i:03}", "collectorNumber": i, "setId": s,
+            "name": f"Card {i} ", "subtitle": "", "description": "", "cardTypeIds": ["unit"], "rarityId": "common",
+            "domainIds": ["fury"], "superTypeIds": [], "tagIds": [], "stats": {}, "flavorText": "",
+            "media": [{"type": "image", "url": f"media/en/{s}{i}.png", "name": "card_image_mockup"}]}
 
 
 def content(**sets):
-    return {"game": "riftbound", "version": "1", "lastUpdated": "2026-12-01T00:00:00Z",
-            "sets": [{"id": s, "name": s.title(), "cards": [card(i, s) for i in range(1, n + 1)]} for s, n in sets.items()]}
+    return {"data": {"game": "riftbound", "version": "1", "lastUpdated": "2026-12-01T00:00:00Z",
+                     "sets": [{"id": s, "name": s, "longName": s.title(), "size": n,
+                               "cards": [card(i, s) for i in range(1, n + 1)]} for s, n in sets.items()]},
+            "metadata": {"version": "1", "language": "en"}}
 
 
 class Response(io.BytesIO):
@@ -41,17 +44,20 @@ class NormalizeTests(unittest.TestCase):
     def test_keeps_only_app_fields(self):
         out = catalog.normalize(content(AAA=2, BBB=1))
         self.assertEqual(out["sets"], [{"id": "AAA", "name": "Aaa"}, {"id": "BBB", "name": "Bbb"}])
-        self.assertEqual(out["cards"][0], {"id": "AAA-1", "set": "AAA", "number": 1, "name": "Card 1", "rarity": "Common",
-                                           "type": "Unit", "domain": "Fury", "image": "https://img/AAA1.png",
-                                           "thumb": "https://img/AAA1-t.png"})
+        self.assertEqual(out["cards"][0], {"id": "AAA-001/001", "set": "AAA", "number": 1, "name": "Card 1",
+                                           "subtitle": "", "rarity": "common", "type": "unit", "domains": ["fury"]})
         self.assertEqual(catalog.counts(out), {"AAA": 2, "BBB": 1})
 
     def test_rejects_partial_or_empty(self):
-        for bad in [{**content(), "sets": []}, content(AAA=0), {"sets": [{"id": "A", "name": "A", "cards": [{"id": "x"}]}]}]:
+        short = content(AAA=3)
+        short["data"]["sets"][0]["cards"].pop()
+        broken = content(AAA=1)
+        del broken["data"]["sets"][0]["cards"][0]["setId"]
+        for bad in [content(), {"status": {"status_code": 403}}, content(AAA=0), short, broken]:
             with self.assertRaises((ValueError, KeyError)):
-                catalog.normalize({"version": "1", "lastUpdated": "", **bad})
+                catalog.normalize(bad)
         dupes = content(AAA=1)
-        dupes["sets"][0]["cards"] *= 2
+        dupes["data"]["sets"][0]["cards"] *= 2
         with self.assertRaises(ValueError):
             catalog.normalize(dupes)
 
