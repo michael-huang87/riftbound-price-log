@@ -19,6 +19,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
+      - run: python3 -m unittest test_price_log
       - run: python3 price-log.py publish out "$PRICE_LOG_URL"
         env:
           PRICE_LOG_URL: ${{ vars.PRICE_LOG_URL }}

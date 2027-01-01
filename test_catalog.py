@@ -71,8 +71,14 @@ class GalleryTests(unittest.TestCase):
             {"id": "ogn-002-298", "collectorNumber": 2, "set": {}},
         ]}}]}}}}
         html = f'<html><script id="__NEXT_DATA__" type="application/json">{json.dumps(data)}</script></html>'
-        self.assertEqual(catalog.gallery_images(html), {"rad-167-167": "https://cmsassets.rgpub.io/a.png?x=1"})
-        self.assertEqual(catalog.gallery_images("<html></html>"), {})
+        self.assertEqual({i: catalog.image(c) for i, c in catalog.gallery(html).items()},
+                         {"rad-167-167": "https://cmsassets.rgpub.io/a.png?x=1", "ogn-001-298": None, "ogn-002-298": None})
+        self.assertEqual(catalog.gallery("<html></html>"), {})
+
+    def test_names_only_translated_cards(self):
+        english = {"ogn-066-298": {"name": "Ahri"}, "sfd-143-221": {"name": "Sivir"}}
+        korean = {"ogn-066-298": {"name": " \uc544\ub9ac "}, "sfd-143-221": {"name": "Sivir"}, "new-1": {"name": "x"}}
+        self.assertEqual(catalog.localized_names(english, {"ko": korean, "zh-Hans": {}}), {"ogn-066-298": {"ko": "\uc544\ub9ac"}})
 
 
 class FetchTests(unittest.TestCase):
