@@ -3,8 +3,8 @@
 
   catalog.py build <dir>
       Fetches the catalog with the key in RIOT_API_KEY, and each card's image from Riot's card gallery, and writes them
-      to <dir>/catalog.json, keeping only the fields the app reads. Exits non-zero, writing nothing, on an incomplete or
-      empty response or a gallery with no images.
+      to <dir>/catalog.json, keeping only the fields the app reads, with each card's printed name in the languages of
+      LOCALES. Exits non-zero, writing nothing, on an incomplete or empty response or a gallery with no cards.
   catalog.py publish <dir> <url>
       Compares the sets and cards in <dir>/catalog.json with the catalog published at <url>. Unchanged, it removes
       the file so upload.sh uploads nothing; changed, it stamps the UTC day as "published", the day the card list last
@@ -14,7 +14,8 @@ import json, os, re, sys, time, urllib.error, urllib.request
 
 URL = "https://americas.api.riotgames.com/riftbound/content/v1/contents?locale=en"
 # The content API's media paths name no host; the gallery links each card's image on Riot's CDN.
-GALLERY = "https://riftbound.leagueoflegends.com/en-us/card-gallery/"
+GALLERY = "https://riftbound.leagueoflegends.com/{}/card-gallery/"
+LOCALES = {"ko": "ko-kr", "zh-Hans": "zh-cn", "zh-Hant": "zh-tw"}  # the app's language codes, and the gallery's
 IMAGE_HOST = "https://cmsassets.rgpub.io/"
 USER_AGENT = "riftbound-price-log/1.0 (+https://github.com/michael-huang87/riftbound-price-log)"
 TRIES = 5
@@ -72,18 +73,16 @@ def normalize(content):
     return out
 
 
-def gallery_images(html):
-    """Each card's image URL on Riot's CDN, by the gallery's id: the printed code lowercased, "/" and "*" spelled out
-    ("RAD-167/167" is "rad-167-167", "OGN-310*/298" "ogn-310-star-298"), from the gallery page's data."""
+def gallery(html):
+    """The gallery page's cards by its own id: the printed code lowercased, "/" and "*" spelled out ("RAD-167/167" is
+    "rad-167-167", "OGN-310*/298" "ogn-310-star-298")."""
     match = re.search(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', html, re.S)
-    images = {}
+    cards = {}
 
     def walk(o):
         if isinstance(o, dict):
-            image = o.get("cardImage")
-            if "collectorNumber" in o and isinstance(image, dict) and isinstance(o.get("id"), str):
-                if str(image.get("url", "")).startswith(IMAGE_HOST):
-                    images[o["id"]] = image["url"]
+            if "collectorNumber" in o and isinstance(o.get("id"), str):
+                cards[o["id"]] = o
                 return
             for v in o.values():
                 walk(v)
@@ -93,7 +92,25 @@ def gallery_images(html):
 
     if match:
         walk(json.loads(match.group(1)))
-    return images
+    return cards
+
+
+def image(card):
+    """The card's image URL, if it is on Riot's CDN."""
+    url = str((card.get("cardImage") or {}).get("url", ""))
+    return url if url.startswith(IMAGE_HOST) else None
+
+
+def localized_names(english, galleries):
+    """Each card's name by language, by gallery id. A card Riot has not translated shows its English name there, and is
+    left out."""
+    names = {}
+    for language, cards in galleries.items():
+        for i, card in cards.items():
+            name = (card.get("name") or "").strip()
+            if name and i in english and name != (english[i].get("name") or "").strip():
+                names.setdefault(i, {})[language] = name
+    return names
 
 
 def counts(catalog):
@@ -114,16 +131,22 @@ def build(out):
         catalog = normalize(json.loads(fetch(key)))
     except (ValueError, KeyError, TypeError) as e:
         sys.exit(f"incomplete catalog, not writing it: {e!r}")
-    images = gallery_images(fetch(None, GALLERY).decode())
-    if not images:
-        sys.exit("no card images in the gallery, not writing the catalog")
+    english = gallery(fetch(None, GALLERY.format("en-us")).decode())
+    galleries = {language: gallery(fetch(None, GALLERY.format(locale)).decode()) for language, locale in LOCALES.items()}
+    if not any(map(image, english.values())) or not all(galleries.values()):
+        sys.exit("a card gallery came back empty, not writing the catalog")
+    names = localized_names(english, galleries)
     for c in catalog["cards"]:
-        c["image"] = images.get(c["id"].lower().replace("*", "-star").replace("/", "-"))
+        i = c["id"].lower().replace("*", "-star").replace("/", "-")
+        c["image"] = image(english.get(i, {}))
+        if i in names:
+            c["names"] = names[i]
     os.makedirs(out, exist_ok=True)
     with open(os.path.join(out, "catalog.json"), "w") as f:
         json.dump(catalog, f, sort_keys=True, separators=(",", ":"))
     print(f"version {catalog['version']}: {len(catalog['cards'])} cards in {len(catalog['sets'])} sets, "
-          f"{sum(c['image'] is not None for c in catalog['cards'])} with an image")
+          f"{sum(c['image'] is not None for c in catalog['cards'])} with an image, names "
+          f"{ {n: sum(n in c.get('names', {}) for c in catalog['cards']) for n in LOCALES} }")
     for s, n in counts(catalog).items():
         print(f"  {s}: {n}")
 
